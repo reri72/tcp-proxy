@@ -19,6 +19,19 @@ static void print_usage(void)
                     "   [-h]\n");
 }
 
+static int parse_port(const char *str, int *output)
+{
+    errno = 0;
+    char *end = NULL;
+    long val = strtol(str, &end, 10);
+
+    if (errno != 0 || end == str || *end != '\0' || val <= 0 || val > 65535)
+        return -1;
+
+    *output = (int)val;
+    return 0;
+}
+
 static int parse_args(int argc, char *argv[],
                         int *listen_port, const char **target_ip, int *target_port)
 {
@@ -33,7 +46,11 @@ static int parse_args(int argc, char *argv[],
         switch (opt)
         {
             case 'l':
-                *listen_port = strtol(optarg, NULL, 10);
+                if (parse_port(optarg, listen_port) < 0)
+                {
+                    fprintf(stderr, "invalid listen port: %s\n", optarg);
+                    return -1;
+                }
                 break;
 
             case 'i':
@@ -46,7 +63,11 @@ static int parse_args(int argc, char *argv[],
                 break;
 
             case 'p':
-                *target_port = strtol(optarg, NULL, 10);
+                if (parse_port(optarg, target_port) < 0)
+                {
+                    fprintf(stderr, "invalid target port: %s\n", optarg);
+                    return -1;
+                }
                 break;
 
             case 'h':
@@ -57,16 +78,6 @@ static int parse_args(int argc, char *argv[],
                 print_usage();
                 return -1;
         }
-    }
-
-    if (*listen_port <= 0)
-    {
-        *listen_port = PORT;
-    }
-
-    if (*target_port <= 0)
-    {
-        *target_port = TARGET_PORT;
     }
 
     return 0;
