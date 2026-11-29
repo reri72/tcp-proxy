@@ -1,14 +1,14 @@
 import socket
 import sys
 
-def run_server(port):
+def run_server(host, port):
     server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     try:
-        server.bind(('127.0.0.1', port))
+        server.bind((host, port))
         server.listen(64)  # backlog 의 매개변수는 버전 3.5 부터 선택적
         
-        print(f"server started (127.0.0.1:{port})")
+        print(f"server started ({host}:{port})")
         
         while True:
             conn, addr = server.accept() # 반환 값은 (conn, address) 쌍 임
@@ -44,8 +44,9 @@ def run_server(port):
 import sys
 
 if __name__ == '__main__':
-    if len(sys.argv) > 1 and sys.argv[1].isdigit():
-        port = int(sys.argv[1])
-        run_server(port)
+    if len(sys.argv) > 2 and sys.argv[2].isdigit():
+        host = sys.argv[1]
+        port = int(sys.argv[2])
+        run_server(host, port)
     else:
         print("argument err")
