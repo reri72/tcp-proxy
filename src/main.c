@@ -72,7 +72,7 @@ static int parse_args(int argc, char *argv[],
 
             case 'h':
                 print_usage();
-                exit(0);
+                exit(EXIT_SUCCESS);
 
             default:
                 print_usage();
@@ -122,6 +122,4 @@ int main(int argc, char *argv[])
     printf("\033[36mserver closed\033[0m\n");
 
     return (res == 0) ? EXIT_SUCCESS : EXIT_FAILURE;
-
-    return 0;
 }

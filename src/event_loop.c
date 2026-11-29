@@ -246,8 +246,9 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
 
                     char cliip[INET_ADDRSTRLEN] = {0};
                     inet_ntop(AF_INET, &cli_addr.sin_addr, cliip, sizeof(cliip));
-                    printf("peer connected: client fd=%d (%s) <-> backend fd=%d (%s:%d)\n",
-                                        cli_fd, cliip, backend_fd, target_ip, target_port);
+                    printf("peer connected: client fd=%d (%s:%d) <-> backend fd=%d (%s:%d)\n",
+                                        cli_fd, cliip, ntohs(cli_addr.sin_port), 
+                                        backend_fd, target_ip, target_port);
                 }
             }
             else
