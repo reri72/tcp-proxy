@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <errno.h>
 #include <signal.h>
+#include <netinet/in.h>
 
 #include "net.h"
 #include "proxy.h"
@@ -12,20 +13,40 @@
 static void print_usage(void)
 {
     fprintf(stderr,  "Usage:\n"
-                    "[-l listen_port] \n"
-                    "[-h]\n");
+                    "   [-l listen port] \n"
+                    "   [-i target ip] \n"
+                    "   [-p target port] \n"
+                    "   [-h]\n");
 }
 
 static int parse_args(int argc, char *argv[],
-                        int *listen_port)
+                        int *listen_port, const char **target_ip, int *target_port)
 {
     int opt;
-    while ((opt = getopt(argc, argv, "l:h")) != -1)
+
+    *listen_port = PORT;
+    *target_ip = TARGET_IP;
+    *target_port = TARGET_PORT;
+
+    while ((opt = getopt(argc, argv, "l:i:p:h")) != -1)
     {
         switch (opt)
         {
             case 'l':
                 *listen_port = strtol(optarg, NULL, 10);
+                break;
+
+            case 'i':
+                if (optarg[0] == '\0')
+                {
+                    fprintf(stderr, "invalid target ip\n");
+                    return -1;
+                }
+                *target_ip = optarg;
+                break;
+
+            case 'p':
+                *target_port = strtol(optarg, NULL, 10);
                 break;
 
             case 'h':
@@ -43,15 +64,22 @@ static int parse_args(int argc, char *argv[],
         *listen_port = PORT;
     }
 
+    if (*target_port <= 0)
+    {
+        *target_port = TARGET_PORT;
+    }
+
     return 0;
 }
 
 int main(int argc, char *argv[])
 {
     int listen_port = 0;
+    const char *target_ip = TARGET_IP;
+    int target_port = 0;
     int server_fd = -1, epoll_fd = -1;
 
-    if (parse_args(argc, argv, &listen_port) == -1)
+    if (parse_args(argc, argv, &listen_port, &target_ip, &target_port) == -1)
         return -1;
 
     if (setup_signals() == -1)
@@ -72,7 +100,7 @@ int main(int argc, char *argv[])
 
     printf("\033[36mlightweight proxy started {%d}\033[0m\n", listen_port);
 
-    int res = run_event_loop(epoll_fd, server_fd);
+    int res = run_event_loop(epoll_fd, server_fd, target_ip, target_port);
 
     close(server_fd);
     server_fd = -1;

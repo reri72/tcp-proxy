@@ -144,7 +144,7 @@ static void close_pair(int epfd, int fd1, int fd2)
  * @param servfd 
  * @return 정상 종료 시 0, 비정상 종료 시 -1
  */
-int run_event_loop(int epfd, int servfd)
+int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
 {
     struct epoll_event events[MAX_EVENTS];
 
@@ -218,7 +218,7 @@ int run_event_loop(int epfd, int servfd)
                          continue;
                     }
 
-                    int backend_fd = connect_backend(TARGET_IP, TARGET_PORT);
+                    int backend_fd = connect_backend(target_ip, target_port);
                     if (backend_fd < 0)
                     {
                         close(cli_fd);
