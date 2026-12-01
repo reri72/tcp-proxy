@@ -1,11 +1,14 @@
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
 #include <unistd.h>
 #include <errno.h>
+#include <limits.h>
 #include <signal.h>
 #include <sys/socket.h>
 #include <sys/epoll.h>
+#include <sys/resource.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 
@@ -15,7 +18,8 @@
 
 static volatile sig_atomic_t running = 1;
 
-static int peer_fds[MAX_FD];
+static int *peer_fds = NULL;
+static int max_fd = 0;
 
 /**
  * @brief 시그널 처리 함수
@@ -54,6 +58,52 @@ int setup_signals(void)
     }
 
     signal(SIGPIPE, SIG_IGN);       // write 에러 방어
+
+    return 0;
+}
+
+
+/**
+ * @brief fd 최대 한도 결정
+ * 
+ * @param configure_maxfd 
+ * @param output 
+ * @return int 
+ */
+static int get_maxfd(int configure_maxfd, int *output)
+{
+    struct rlimit rl;
+    if (getrlimit(RLIMIT_NOFILE, &rl) < 0)
+    {
+        perror("getrlimit");
+        return -1;
+    }
+
+    rlim_t limit = (rlim_t)configure_maxfd;
+
+    if (rl.rlim_cur != RLIM_INFINITY)
+    {
+        rlim_t half = rl.rlim_cur / 2;
+        if (half < limit)
+            limit = half;
+    }
+
+    if (limit < 16)
+    {
+        fprintf(stderr, "RLIMIT_NOFILE too low (soft=%llu)\n",
+                (unsigned long long)rl.rlim_cur);
+        return -1;
+    }
+
+    if (limit > (rlim_t)INT_MAX)
+        limit = (rlim_t)INT_MAX;
+
+    *output = (int)limit;
+
+    fprintf(stdout, "soft=%llu, hard=%llu, max_fd=%d\n",
+                    (unsigned long long)rl.rlim_cur,
+                    (unsigned long long)rl.rlim_max,
+                    *output);
 
     return 0;
 }
@@ -121,14 +171,14 @@ static int add_epoll_fd(int epfd, int fd)
  */
 static void close_pair(int epfd, int fd1, int fd2)
 {
-    if (fd1 >= 0 && fd1 < MAX_FD)
+    if (fd1 >= 0 && fd1 < max_fd)
     {
         peer_fds[fd1] = -1;
         epoll_ctl(epfd, EPOLL_CTL_DEL, fd1, NULL);
         close(fd1);
     }
 
-    if (fd2 >= 0 && fd2 < MAX_FD)
+    if (fd2 >= 0 && fd2 < max_fd)
     {
         peer_fds[fd2] = -1;
         epoll_ctl(epfd, EPOLL_CTL_DEL, fd2, NULL);
@@ -148,8 +198,19 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
 {
     struct epoll_event events[MAX_EVENTS];
 
+    if (get_maxfd(MAX_FD, &max_fd) < 0)
+        return -1;
+    
+    peer_fds = malloc((size_t)max_fd * sizeof(int));
+    if (!peer_fds)
+    {
+        perror("malloc");
+        max_fd = 0;
+        return -1;
+    }
+
     // 초기화
-    for (int i = 0; i < MAX_FD; i++)
+    for (int i = 0; i < max_fd; i++)
         peer_fds[i] = -1;
 
     while (running)
@@ -205,9 +266,9 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
                         break;
                     }
 
-                    if (cli_fd >= MAX_FD)
+                    if (cli_fd >= max_fd)
                     {
-                        fprintf(stderr, "client (%d) exceeds MAX_FD \n", cli_fd);
+                        fprintf(stderr, "client (%d) exceeds max_fd(%d) \n", cli_fd, max_fd);
                         close(cli_fd);
                         continue;
                     }
@@ -225,9 +286,9 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
                         continue;
                     }
 
-                    if (backend_fd >= MAX_FD)
+                    if (backend_fd >= max_fd)
                     {
-                        fprintf(stderr, "backend (%d) exceeds MAX_FD \n", backend_fd);
+                        fprintf(stderr, "backend (%d) exceeds max_fd(%d) \n", backend_fd, max_fd);
                         close(cli_fd);
                         close(backend_fd);
                         continue;
@@ -253,7 +314,7 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
             }
             else
             {
-                if (fd < 0 || fd >= MAX_FD || peer_fds[fd] < 0)
+                if (fd < 0 || fd >= max_fd || peer_fds[fd] < 0)
                     continue;
 
                 int target_fd = peer_fds[fd];
@@ -327,6 +388,10 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
             }
         }
     }
+
+    free(peer_fds);
+    peer_fds = NULL;
+    max_fd = 0;
 
     return 0;
 }
