@@ -296,9 +296,7 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
 
                     if (add_epoll_fd(epfd, cli_fd) < 0 || add_epoll_fd(epfd, backend_fd) < 0)
                     {
-                        epoll_ctl(epfd, EPOLL_CTL_DEL, cli_fd, NULL);
-                        close(cli_fd);
-                        close(backend_fd);
+                        close_pair(epfd, cli_fd, backend_fd);
                         continue;
                     }
 
