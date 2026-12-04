@@ -186,6 +186,24 @@ static void close_pair(int epfd, int fd1, int fd2)
     }
 }
 
+/**
+ * @brief 모든 peer 연결을 닫음
+ * 
+ * @param epfd
+ */
+static void close_all_peers(int epfd)
+{
+    if (!peer_fds || max_fd <= 0)
+        return;
+
+    for (int i = 0; i < max_fd; i++)
+    {
+        int pair = peer_fds[i];
+        if (pair >= 0)
+            close_pair(epfd, i, pair);
+    }
+}
+
 
 /**
  * @brief 메인 루프
@@ -387,6 +405,7 @@ int run_event_loop(int epfd, int servfd, const char *target_ip, int target_port)
         }
     }
 
+    close_all_peers(epfd);
     free(peer_fds);
     peer_fds = NULL;
     max_fd = 0;
