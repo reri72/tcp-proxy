@@ -1,6 +1,7 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <unistd.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -115,17 +116,23 @@ int connect_backend(const char *ip, int port)
         return -1;        
     }
 
-    if (connect(backend_fd, (struct sockaddr *)&backend_addr, sizeof(backend_addr)) < 0)
-    {
-        perror("connect");
-        close(backend_fd);
-        return -1;       
-    }
-
     if (set_nonb(backend_fd) < 0)
     {
         close(backend_fd);
         return -1;
+    }
+
+    if (connect(backend_fd, (struct sockaddr *)&backend_addr, sizeof(backend_addr)) < 0)
+    {
+        if (errno == EINPROGRESS)
+        {
+            // 비동기 연결 시도 중
+            return backend_fd;
+        }
+        
+        perror("connect");
+        close(backend_fd);
+        return -1;       
     }
 
     return backend_fd;
